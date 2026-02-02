@@ -6,7 +6,9 @@ It outputs PASS / FAIL / NEEDS_INFO plus explanations and a machine-readable JSO
 Live API:
 
 - Local: http://localhost:8000/docs
-- Render: <PASTE_YOUR_RENDER_URL_HERE>/docs
+- Render:
+- Live Docs: https://ai-pass-decision-engine.onrender.com/docs
+- Live Health: https://ai-pass-decision-engine.onrender.com/health
 
 ## Part 1 — Problem definition
 
