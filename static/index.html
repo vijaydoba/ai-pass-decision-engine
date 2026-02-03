@@ -1,108 +1,135 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <title>AI-Pass Decision Engine Demo</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AI-Pass Procurement Decision Engine</title>
   <style>
-    body { font-family: system-ui, sans-serif; margin: 20px; max-width: 960px; }
-    h1 { margin-bottom: 0.2rem; }
-    .card { border: 1px solid #ddd; border-radius: 6px; padding: 16px; margin-bottom: 16px; }
-    .row { display: flex; gap: 16px; flex-wrap: wrap; }
-    .col { flex: 1 1 260px; }
-    textarea { width: 100%; height: 200px; font-family: monospace; font-size: 13px; }
-    pre { white-space: pre-wrap; background: #f6f8fa; padding: 12px; border-radius: 6px; max-height: 400px; overflow: auto; }
-    button { padding: 8px 16px; border-radius: 4px; border: none; background: #2563eb; color: white; cursor: pointer; }
-    button:disabled { background: #9ca3af; cursor: default; }
-    .status { margin-top: 8px; font-size: 13px; }
-    input[type="file"] { margin-top: 4px; }
+    body { font-family: system-ui, Arial, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+    .row { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+    .card { border: 1px solid #ddd; border-radius: 10px; padding: 14px; flex: 1; min-width: 320px; }
+    .muted { color: #666; font-size: 0.95em; }
+    pre { background: #f6f6f6; padding: 12px; border-radius: 8px; overflow: auto; }
+    button { padding: 10px 14px; border-radius: 8px; border: 1px solid #333; background: #111; color: #fff; cursor: pointer; }
+    input[type="text"] { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #ccc; }
+    ul { margin: 8px 0 0 18px; }
+    .pill { display:inline-block; padding: 2px 10px; border-radius: 999px; background:#eee; margin-left:8px; }
   </style>
 </head>
 <body>
-  <h1>AI-Pass Decision Engine</h1>
-  <p>Upload a <strong>policy JSON</strong> and <strong>offers JSON</strong>, then run the /decide pipeline.</p>
+  <h1>AI-Pass – Procurement Decision Engine</h1>
+  <p class="muted">
+    Upload multiple files (JSON / CSV / PDF / DOCX / TXT). The decision is made by rules + ML + OOD gate.
+    Chat is for understanding the computed result.
+  </p>
 
-  <div class="card">
-    <div class="row">
-      <div class="col">
-        <h3>1. Policy JSON</h3>
-        <input type="file" id="policyFile" accept=".json" />
-        <button onclick="loadJsonFile('policyFile', 'policyText')">Load file</button>
-        <textarea id="policyText" placeholder="Paste or load policy JSON here"></textarea>
-      </div>
-      <div class="col">
-        <h3>2. Offers JSON</h3>
-        <input type="file" id="offersFile" accept=".json" />
-        <button onclick="loadJsonFile('offersFile', 'offersText')">Load file</button>
-        <textarea id="offersText" placeholder="Paste or load offers JSON here"></textarea>
-      </div>
+  <div class="row">
+    <div class="card">
+      <h2>1) Upload files</h2>
+      <p class="muted">Recommended: <code>request.json</code> (policy+offers) or <code>policy.json</code> + <code>offers.json</code>, or offers.csv.</p>
+      <input id="files" type="file" multiple />
+      <div style="height:10px"></div>
+      <button id="run">Run decision</button>
+      <div style="height:10px"></div>
+      <div id="uploadStatus" class="muted"></div>
+      <div style="height:10px"></div>
+      <pre id="raw"></pre>
     </div>
-    <div style="margin-top: 12px;">
-      <button id="runBtn" onclick="runDecision()">Run decision</button>
-      <span id="status" class="status"></span>
+
+    <div class="card">
+      <h2>2) Result</h2>
+      <div id="result"></div>
     </div>
   </div>
 
-  <div class="card">
-    <h3>3. Response</h3>
-    <pre id="responseBox" aria-live="polite"></pre>
+  <div class="row" style="margin-top:16px">
+    <div class="card">
+      <h2>3) Chat about the result</h2>
+      <p class="muted">Examples: “overall summary”, “why FAIL?”, “was it OOD?”, “show thresholds and confidence”, “what evidence was used?”</p>
+      <input id="q" type="text" placeholder="Ask a question..." />
+      <div style="height:10px"></div>
+      <button id="ask">Ask</button>
+      <div style="height:10px"></div>
+      <pre id="chat"></pre>
+    </div>
   </div>
 
-  <script>
-    async function loadJsonFile(fileInputId, targetTextareaId) {
-      const input = document.getElementById(fileInputId);
-      const target = document.getElementById(targetTextareaId);
-      const file = input.files[0];
-      if (!file) {
-        alert("Please choose a JSON file first.");
-        return;
-      }
-      const text = await file.text();
-      target.value = text;
-    }
+<script>
+let lastResult = null;
 
-    async function runDecision() {
-      const btn = document.getElementById("runBtn");
-      const status = document.getElementById("status");
-      const respBox = document.getElementById("responseBox");
+function esc(s){ return (s ?? "").toString().replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;"); }
 
-      status.textContent = "";
-      respBox.textContent = "";
+function renderResult(obj){
+  const el = document.getElementById("result");
+  if(!obj){ el.innerHTML = "<p class='muted'>No result yet.</p>"; return; }
 
-      let policy, offers;
-      try {
-        policy = JSON.parse(document.getElementById("policyText").value || "{}");
-        offers = JSON.parse(document.getElementById("offersText").value || "[]");
-      } catch (e) {
-        alert("Invalid JSON in policy or offers area.");
-        return;
-      }
+  const overall = `
+    <p><strong>Decision:</strong> ${esc(obj.decision)} <span class="pill">confidence ${esc(obj.confidence)}</span></p>
+    <p><strong>Chosen offer:</strong> ${esc(obj.chosen_offer_id ?? "—")}</p>
+    <p><strong>Model:</strong> ${esc(obj.model_version)} | <strong>Policy:</strong> ${esc(obj.policy_version)}</p>
+    <p><strong>Reasons:</strong></p>
+    <ul>${(obj.reasons||[]).map(r=>`<li>${esc(r)}</li>`).join("")}</ul>
+  `;
 
-      if (!Array.isArray(offers)) {
-        alert("Offers JSON must be an array of offer objects.");
-        return;
-      }
+  const offers = (obj.offer_results||[]).map(o => `
+    <div style="border-top:1px solid #eee; margin-top:12px; padding-top:12px">
+      <p><strong>${esc(o.offer_id)}</strong> — ${esc(o.decision)} <span class="pill">conf ${esc(o.confidence)}</span></p>
+      <p class="muted">decision_path: ${esc((o.evidence||{}).decision_path ?? "—")}</p>
+      <p><strong>Reasons</strong></p>
+      <ul>${(o.reasons||[]).map(r=>`<li>${esc(r)}</li>`).join("")}</ul>
+      <details>
+        <summary>Evidence (JSON)</summary>
+        <pre>${esc(JSON.stringify(o.evidence || {}, null, 2))}</pre>
+      </details>
+    </div>
+  `).join("");
 
-      const payload = { policy, offers };
+  el.innerHTML = overall + offers;
+}
 
-      btn.disabled = true;
-      status.textContent = "Running /decide ...";
+document.getElementById("run").addEventListener("click", async () => {
+  const files = document.getElementById("files").files;
+  const status = document.getElementById("uploadStatus");
+  status.textContent = "Uploading and running decision...";
 
-      try {
-        const res = await fetch("/decide", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json();
-        status.textContent = "Status: " + res.status;
-        respBox.textContent = JSON.stringify(data, null, 2);
-      } catch (err) {
-        console.error(err);
-        status.textContent = "Error calling /decide (check console).";
-      } finally {
-        btn.disabled = false;
-      }
-    }
-  </script>
+  const fd = new FormData();
+  for(const f of files){ fd.append("files", f); }
+
+  const res = await fetch("/decide_from_files", { method: "POST", body: fd });
+  const obj = await res.json();
+
+  document.getElementById("raw").textContent = JSON.stringify(obj, null, 2);
+
+  if(!res.ok){
+    status.textContent = "Error: " + (obj.error || res.statusText);
+    lastResult = null;
+    renderResult(null);
+    return;
+  }
+
+  status.textContent = "Done. result_id=" + obj.result_id;
+  lastResult = obj;
+  renderResult(obj);
+});
+
+document.getElementById("ask").addEventListener("click", async () => {
+  const q = document.getElementById("q").value;
+  const out = document.getElementById("chat");
+
+  if(!lastResult){
+    out.textContent = "Run a decision first.";
+    return;
+  }
+
+  const payload = { result_id: lastResult.result_id, question: q };
+  const res = await fetch("/chat_about_result", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const obj = await res.json();
+  out.textContent = obj.answer || JSON.stringify(obj, null, 2);
+});
+</script>
 </body>
 </html>

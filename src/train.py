@@ -1,26 +1,21 @@
-from dataclasses import dataclass
-from typing import Tuple
-
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import IsolationForest
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
-from sklearn.ensemble import IsolationForest
 
 from .models import FEATURES, FittedModels
 
 
 def load_training_data(csv_path: str) -> pd.DataFrame:
-    df = pd.read_csv(csv_path)
-    return df
+    return pd.read_csv(csv_path)
 
 
-def build_clf_pipeline():
+def build_clf_pipeline() -> Pipeline:
     numeric_features = FEATURES
-
     pre = ColumnTransformer(
         transformers=[
             (
@@ -38,8 +33,7 @@ def build_clf_pipeline():
     )
 
     clf = LogisticRegression(max_iter=500, class_weight="balanced")
-    pipe = Pipeline(steps=[("pre", pre), ("clf", clf)])
-    return pipe
+    return Pipeline(steps=[("pre", pre), ("clf", clf)])
 
 
 def fit_models(df: pd.DataFrame) -> FittedModels:
@@ -49,7 +43,7 @@ def fit_models(df: pd.DataFrame) -> FittedModels:
     clf = build_clf_pipeline()
     clf.fit(X, y)
 
-    # OOD/anomaly model on same preprocessed feature space (raw -> imputed+scaled)
+    # OOD model trained in the same transformed space
     X_trans = clf.named_steps["pre"].transform(X)
     ood = IsolationForest(
         n_estimators=200,
@@ -62,20 +56,15 @@ def fit_models(df: pd.DataFrame) -> FittedModels:
 
 
 def predict_p_good(models: FittedModels, X_df: pd.DataFrame) -> np.ndarray:
-    # returns P(good_outcome=1)
-    proba = models.clf.predict_proba(X_df)[:, 1]
-    return proba
+    return models.clf.predict_proba(X_df)[:, 1]
 
 
 def anomaly_score_0_1(models: FittedModels, X_df: pd.DataFrame) -> np.ndarray:
-    # IsolationForest: higher is more normal; we convert to anomaly score in [0,1]
     X_trans = models.clf.named_steps["pre"].transform(X_df)
     s = models.ood.score_samples(X_trans)  # higher = more normal
-    # Normalize robustly using min/max on current batch (fine for this exercise)
     s_min = float(np.min(s))
     s_max = float(np.max(s))
     if abs(s_max - s_min) < 1e-9:
         return np.zeros_like(s)
     normal_0_1 = (s - s_min) / (s_max - s_min)
-    anomaly = 1.0 - normal_0_1
-    return anomaly
+    return 1.0 - normal_0_1

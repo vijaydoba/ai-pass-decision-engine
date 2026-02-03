@@ -1,6 +1,6 @@
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field
 
+from pydantic import BaseModel, Field
 
 Decision = Literal["PASS", "FAIL", "NEEDS_INFO"]
 
@@ -112,6 +112,12 @@ class OfferDecision(BaseModel):
 
 
 class DecideResponse(BaseModel):
+    # New audit/chat fields
+    result_id: str
+    model_version: str
+    policy_version: str
+
+    # Mandatory output fields
     decision: Decision
     chosen_offer_id: Optional[str] = None
     reasons: List[str]

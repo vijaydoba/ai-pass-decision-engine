@@ -4,3 +4,7 @@ pydantic
 pandas
 numpy
 scikit-learn
+python-docx
+pymupdf
+python-multipart
+

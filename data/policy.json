@@ -1,0 +1,22 @@
+{
+    "currency": "EUR",
+
+    "max_budget": 10000,
+    "max_lead_time": 21,
+    "min_supplier_rating": 3.5,
+    "max_defect_rate": 0.02,
+    "min_esg_score": 60,
+    "max_past_delivery_delay": 7,
+
+    "require_defect_rate": true,
+    "require_esg_score": false,
+    "require_supplier_rating": true,
+
+    "pass_threshold": 0.75,
+    "fail_threshold": 0.25,
+
+    "anomaly_needs_info_threshold": 0.6,
+    "anomaly_fail_threshold": 0.8,
+
+    "conservative_mode": true
+}

@@ -1,0 +1,38 @@
+[
+    {
+        "offer_id": "offer_A",
+        "price": 9500,
+        "lead_time": 10,
+        "supplier_rating": 4.6,
+        "defect_rate": 0.008,
+        "ESG_score": 78,
+        "past_delivery_delay": 2
+    },
+    {
+        "offer_id": "offer_B",
+        "price": 12000,
+        "lead_time": 25,
+        "supplier_rating": 4.2,
+        "defect_rate": 0.015,
+        "ESG_score": 65,
+        "past_delivery_delay": 6
+    },
+    {
+        "offer_id": "offer_C_missing_defect",
+        "price": 9800,
+        "lead_time": 12,
+        "supplier_rating": 4.1,
+        "defect_rate": null,
+        "ESG_score": 70,
+        "past_delivery_delay": 3
+    },
+    {
+        "offer_id": "offer_D_low_rating",
+        "price": 8900,
+        "lead_time": 14,
+        "supplier_rating": 2.9,
+        "defect_rate": 0.01,
+        "ESG_score": 72,
+        "past_delivery_delay": 4
+    }
+]
