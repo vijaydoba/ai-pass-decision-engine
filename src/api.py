@@ -1,11 +1,17 @@
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+import pathlib
 
 from .schemas import DecideRequest, DecideResponse, OfferDecision
 from .train import load_training_data, fit_models
 from .decision_engine import decide_offers_batch
 
 app = FastAPI(title="AI-Pass Decision Engine", version="0.1.0")
+
+# Serve static index.html at /
+STATIC_DIR = pathlib.Path(__file__).resolve().parent.parent / "static"
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 MODELS = None
 
@@ -17,14 +23,12 @@ def _startup():
     MODELS = fit_models(df)
 
 
-@app.get("/")
+@app.get("/", response_class=HTMLResponse)
 def root():
-    return {
-        "service": "ai-pass-decision-engine",
-        "docs": "/docs",
-        "health": "/health",
-        "decide": "/decide",
-    }
+    # Serve static/index.html
+    index_path = STATIC_DIR / "index.html"
+    content = index_path.read_text(encoding="utf-8")
+    return HTMLResponse(content=content)
 
 
 @app.get("/health")
